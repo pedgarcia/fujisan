@@ -229,6 +229,7 @@ public:
     Q_INVOKABLE void warmBoot();
     Q_INVOKABLE void resetNetSIOClientState();
     Q_INVOKABLE void ensureNetsioEnabled();
+    void discardPendingNetSIOTransaction();
 
     /// Tear down audio output objects (Qt audio, SDL backends). Must be called on the
     /// thread that owns the emulator (the worker thread during normal operation).

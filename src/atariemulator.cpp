@@ -167,6 +167,9 @@ AtariEmulator::~AtariEmulator()
         libatari800_set_disk_activity_callback(nullptr);
     }
     shutdown();
+#ifdef NETSIO
+    netsio_shutdown();
+#endif
     teardownAudio();
 }
 
@@ -861,6 +864,17 @@ bool AtariEmulator::initializeWithNetSIOConfig(bool basicEnabled, const QString&
     m_netSIOEnabled = netSIOEnabled;
     qDebug() << "[NETSIO] Updated m_netSIOEnabled to:" << m_netSIOEnabled;
 
+#ifdef NETSIO
+    // The NetSIO link survives shutdown() so FujiNet-PC stays connected across
+    // restarts. Close it when NetSIO is turned off; otherwise just drop any
+    // half-finished SIO transaction left over from the previous session.
+    if (netSIOEnabled) {
+        discardPendingNetSIOTransaction();
+    } else {
+        netsio_shutdown();
+    }
+#endif
+
     // Track NetSIO state - no longer force BASIC disabled
     // SmartDOS/MyDOS will handle BASIC loading the same way as physical disks
     setBasicEnabled(basicEnabled);
@@ -954,9 +968,12 @@ void AtariEmulator::shutdown()
     }
     BINLOAD_start_binloading = FALSE;
 
-#ifdef NETSIO
-    netsio_shutdown();
-#endif
+    // NetSIO is intentionally left running here. Soft restarts (machine type,
+    // BASIC, video system, profiles) go through shutdown() + re-init, and
+    // FujiNet-PC only re-sends DEVICE_CONNECT after a 5 s alive timeout, so
+    // tearing down the socket would leave netsio_enabled stuck at 0.
+    // netsio_shutdown() is called on quit/destruction, or when NetSIO is
+    // disabled in initializeWithNetSIOConfig().
 
     libatari800_exit();
 }
@@ -992,6 +1009,9 @@ void AtariEmulator::finalizeShutdownOnWorkerAndRehomeToGui()
     // Qt/SDL audio members, so it is safe to call before shutdown().
     teardownAudio();
     shutdown();
+#ifdef NETSIO
+    netsio_shutdown();
+#endif
     // Drop QTimer::singleShot / queued slot calls targeting this object on the worker.
     QCoreApplication::removePostedEvents(this, QEvent::MetaCall);
     QThread* gui = QCoreApplication::instance()->thread();
@@ -2188,6 +2208,26 @@ void AtariEmulator::resetNetSIOClientState()
     }
 #endif
     qDebug() << "[NETSIO] Client state reset: netsio_enabled=0, fujinet_known=0, sync_wait=0, fifo flushed";
+#endif
+}
+
+void AtariEmulator::discardPendingNetSIOTransaction()
+{
+#ifdef NETSIO
+    netsio_cmd_state = 0;
+#ifdef _WIN32
+    netsio_flush_fifo();
+#else
+    extern int fds0[2];
+    if (fds0[0] >= 0) {
+        int flags = fcntl(fds0[0], F_GETFL, 0);
+        fcntl(fds0[0], F_SETFL, flags | O_NONBLOCK);
+        unsigned char discard[256];
+        while (read(fds0[0], discard, sizeof(discard)) > 0)
+            ;
+        fcntl(fds0[0], F_SETFL, flags);
+    }
+#endif
 #endif
 }
 

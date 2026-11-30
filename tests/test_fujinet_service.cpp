@@ -332,11 +332,26 @@ private slots:
     }
 
     // ---------------------------------------------------------------
-    // A server error is not taken as "endpoint missing".
+    // Only a 404 means "endpoint missing". Server errors and replies that
+    // aren't the JSON drive list are transient: stay on /api/v1/drives.
     // ---------------------------------------------------------------
-    void testDriveStatusServerErrorKeepsJsonApi()
+    void testDriveStatusTransientFailureKeepsJsonApi_data()
     {
-        m_server->setResponseForPath("/api/v1/drives", 500, "{\"error\":\"out of memory\"}");
+        QTest::addColumn<int>("status");
+        QTest::addColumn<QString>("body");
+
+        QTest::newRow("server error") << 500 << QString("{\"error\":\"out of memory\"}");
+        QTest::newRow("forbidden") << 403 << QString("Forbidden");
+        QTest::newRow("truncated json") << 200 << QString(kDrivesJson).left(40);
+        QTest::newRow("html body") << 200 << QString(kStatusPageHtml);
+    }
+
+    void testDriveStatusTransientFailureKeepsJsonApi()
+    {
+        QFETCH(int, status);
+        QFETCH(QString, body);
+        m_server->setResponseForPath("/api/v1/drives", status, body);
+        m_server->setResponseForPath("/", 200, kStatusPageHtml);
 
         FujiNetService svc;
         svc.setServerUrl(QString("http://127.0.0.1:%1").arg(m_port));

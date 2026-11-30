@@ -554,15 +554,22 @@ void FujiNetService::onDriveStatusReply()
             return;
         }
 
-        // FujiNet-PC builds before fujinet-firmware#1563 answer 404 here. A 4xx, or a 200
-        // that isn't the JSON drive list, means the endpoint isn't there: use / instead.
-        const bool apiMissing = (httpStatus >= 400 && httpStatus < 500)
-                                || (httpStatus == 200 && reply->error() == QNetworkReply::NoError);
-        if (apiMissing) {
-            qDebug() << "FujiNet has no usable" << kDrivesApiPath << "(HTTP" << httpStatus
-                     << ") - falling back to the / status page for drive status";
+        // FujiNet-PC builds before fujinet-firmware#1563 have no such route; their static-file
+        // fallback answers 404. Only that switches to /, which on older firmware clobbers SD
+        // directory reads (fujinet-firmware#2018). Anything else (5xx, a body that isn't the
+        // JSON drive list) is a transient failure; keep polling the API.
+        if (httpStatus == 404) {
+            qDebug() << "FujiNet has no" << kDrivesApiPath
+                     << "(HTTP 404) - falling back to the / status page for drive status";
             m_driveStatusApiUnsupported = true;
             queryDriveStatus();
+            return;
+        }
+
+        if (reply->error() == QNetworkReply::NoError) {
+            qDebug() << "Drive status query returned an invalid" << kDrivesApiPath << "reply (HTTP"
+                     << httpStatus << ")";
+            emit connectionError(QStringLiteral("Invalid drive status reply from FujiNet"));
             return;
         }
     } else if (reply->error() == QNetworkReply::NoError) {
