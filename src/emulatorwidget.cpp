@@ -6,6 +6,7 @@
  */
 
 #include "emulatorwidget.h"
+#include "zipmedia.h"
 #include <QPainter>
 #include <QPalette>
 #include <QDebug>
@@ -258,7 +259,7 @@ void EmulatorWidget::dragEnterEvent(QDragEnterEvent* event)
                 event->acceptProposedAction();
                 setStyleSheet("QWidget { border: 3px dashed #FFD700; background-color: rgba(255, 215, 0, 0.1); }");
                 return;
-            } else if (isValidDiskFile(fileName)) {
+            } else if (isValidDiskFile(fileName) || ZipMedia::isZipFile(fileName)) {
                 event->acceptProposedAction();
                 setStyleSheet("QWidget { border: 3px dashed #00BFFF; background-color: rgba(0, 191, 255, 0.1); }");
                 return;
@@ -274,7 +275,7 @@ void EmulatorWidget::dragMoveEvent(QDragMoveEvent* event)
         QList<QUrl> urls = event->mimeData()->urls();
         if (urls.size() == 1) {
             QString fileName = urls.first().toLocalFile();
-            if (isValidExecutableFile(fileName) || isValidDiskFile(fileName)) {
+            if (isValidExecutableFile(fileName) || isValidDiskFile(fileName) || ZipMedia::isZipFile(fileName)) {
                 event->acceptProposedAction();
                 return;
             }
@@ -317,6 +318,11 @@ void EmulatorWidget::dropEvent(QDropEvent* event)
                 qDebug() << "Disk image dropped on emulator screen:" << fileName;
                 // Emit signal to MainWindow to handle D1 mounting and reboot
                 emit diskDroppedOnEmulator(fileName);
+                event->acceptProposedAction();
+                return;
+            } else if (ZipMedia::isZipFile(fileName)) {
+                // Extraction may show a picker dialog, so let MainWindow handle it
+                emit zipDroppedOnEmulator(fileName);
                 event->acceptProposedAction();
                 return;
             }

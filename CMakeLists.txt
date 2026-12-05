@@ -307,6 +307,8 @@ set(SOURCES
     src/fujinetprocessmanager.cpp
     src/fujinetbinarymanager.cpp
     src/fujinetwidget.cpp
+    src/zipmedia.cpp
+    third_party/miniz/miniz.c
 )
 
 if(APPLE)
@@ -346,6 +348,7 @@ set(HEADERS
     include/fujinetbinarymanager.h
     include/fujinetwidget.h
     include/macosfullscreen.h
+    include/zipmedia.h
 )
 
 # ============================================================================
@@ -377,6 +380,7 @@ target_include_directories(fujisan_core PUBLIC
     $<$<BOOL:${HAVE_SDL2_AUDIO}>:${SDL2_INCLUDE_DIRS}>
     $<$<BOOL:${HAVE_SDL2_JOYSTICK}>:${SDL2_INCLUDE_DIRS}>
 )
+target_include_directories(fujisan_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniz)
 
 # ============================================================================
 # MACOS APP BUNDLE CONFIGURATION
@@ -428,6 +432,10 @@ target_compile_definitions(fujisan_core PRIVATE
     NETSIO
     $<$<BOOL:${HAVE_SDL2_AUDIO}>:HAVE_SDL2_AUDIO>
     $<$<BOOL:${HAVE_SDL2_JOYSTICK}>:HAVE_SDL2_JOYSTICK>
+    # miniz (zip archive reading only); keep its zlib-style names out of the global namespace
+    MINIZ_NO_ZLIB_COMPATIBLE_NAMES
+    MINIZ_NO_ARCHIVE_WRITING_APIS
+    MINIZ_NO_STDIO
 )
 
 # Add architecture-specific definitions for macOS

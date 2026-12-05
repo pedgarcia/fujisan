@@ -102,6 +102,7 @@ private slots:
     void onDiskInserted(int driveNumber, const QString& diskPath);
     void onDiskEjected(int driveNumber);
     void onDiskDroppedOnEmulator(const QString& filename);
+    void onZipDroppedOnEmulator(const QString& zipPath);
     void onDriveStateChanged(int driveNumber, bool enabled);
     void onCassetteInserted(const QString& cassettePath);
     void onCassetteEjected();
@@ -188,6 +189,7 @@ private:
 
     /// Return keyboard focus to the emulator after toolbar / dock / debugger interaction (Win/Linux).
     void restoreEmulatorFocus();
+    QString extractMediaFromZip(const QString& zipPath);  // Empty if cancelled or failed
     void installChromeFocusRestore();
     /// Shutdown + teardown + delete the emulator on the worker, then quit/wait the
     /// thread. Sets m_emulator to nullptr. No-op if the worker is not running.

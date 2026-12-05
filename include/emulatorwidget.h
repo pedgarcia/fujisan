@@ -35,6 +35,7 @@ public:
 
 signals:
     void diskDroppedOnEmulator(const QString& filename);
+    void zipDroppedOnEmulator(const QString& zipPath);
 
 protected:
     void paintEvent(QPaintEvent *event) override;

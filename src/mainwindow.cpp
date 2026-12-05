@@ -13,6 +13,8 @@
 #include "macosfullscreen.h"
 #include "keyboardjoystickmap.h"
 #include "version.h"  // For FUJISAN_FULL_VERSION_STRING
+#include "zipmedia.h"
+#include <QInputDialog>
 #include <QApplication>
 #include <QAbstractScrollArea>
 #include <QComboBox>
@@ -1339,8 +1341,12 @@ void MainWindow::loadRom()
         this,
         "Load Atari File",
         QString(),
-        "Atari Files (*.rom *.bin *.car *.atr *.xex *.exe *.com);;Cartridge ROMs (*.rom *.bin *.car);;Disk Images (*.atr);;Executables (*.xex *.exe *.com);;All Files (*)"
+        "Atari Files (*.rom *.bin *.car *.atr *.xex *.exe *.com *.zip);;Cartridge ROMs (*.rom *.bin *.car);;Disk Images (*.atr);;Executables (*.xex *.exe *.com);;Zip Archives (*.zip);;All Files (*)"
     );
+
+    if (ZipMedia::isZipFile(fileName)) {
+        fileName = extractMediaFromZip(fileName);
+    }
 
     if (!fileName.isEmpty()) {
         if (m_emulator->loadFile(fileName)) {
@@ -2419,6 +2425,7 @@ void MainWindow::createMediaPeripheralsDock()
 
     // Connect emulator widget signals
     connect(m_emulatorWidget, &EmulatorWidget::diskDroppedOnEmulator, this, &MainWindow::onDiskDroppedOnEmulator);
+    connect(m_emulatorWidget, &EmulatorWidget::zipDroppedOnEmulator, this, &MainWindow::onZipDroppedOnEmulator);
 
     // Connect media dock signals
     connect(m_mediaPeripheralsDock, &MediaPeripheralsDock::diskInserted, this, &MainWindow::onDiskInserted);
@@ -4198,6 +4205,59 @@ void MainWindow::applyProfileToEmulator(const ConfigurationProfile& profile, boo
     qDebug() << "Applied profile to emulator:" << profile.name
              << (needRestart ? "(rebooted)" : "(no restart)")
              << "Speed:" << speedPercentage << "% (Turbo:" << profile.turboMode << ")";
+}
+
+QString MainWindow::extractMediaFromZip(const QString& zipPath)
+{
+    const QString zipName = QFileInfo(zipPath).fileName();
+    QString error;
+    const QStringList entries = ZipMedia::mediaEntries(zipPath, &error);
+
+    if (entries.isEmpty()) {
+        const QString message = error.isEmpty()
+            ? QString("No Atari disk images, executables or cartridges found in %1.").arg(zipName)
+            : QString("Cannot read %1:\n%2").arg(zipName, error);
+        QMessageBox::warning(this, "Zip Archive", message);
+        return QString();
+    }
+
+    QString entry = entries.first();
+    if (entries.size() > 1) {
+        bool ok = false;
+        entry = QInputDialog::getItem(this, "Open from Zip",
+            QString("%1 contains several Atari files.\nChoose the one to open:").arg(zipName),
+            entries, 0, false, &ok);
+        if (!ok) {
+            return QString();
+        }
+    }
+
+    const QString path = ZipMedia::extractEntry(zipPath, entry, &error);
+    if (path.isEmpty()) {
+        QMessageBox::warning(this, "Zip Archive",
+            QString("Cannot extract %1 from %2:\n%3").arg(entry, zipName, error));
+        return QString();
+    }
+
+    qDebug() << "Extracted" << entry << "from" << zipPath << "to" << path;
+    return path;
+}
+
+void MainWindow::onZipDroppedOnEmulator(const QString& zipPath)
+{
+    const QString path = extractMediaFromZip(zipPath);
+
+    if (!path.isEmpty()) {
+        if (ZipMedia::isDiskImage(path)) {
+            onDiskDroppedOnEmulator(path);
+        } else if (m_emulator && m_emulator->loadFile(path)) {
+            statusBar()->showMessage("Loaded: " + QFileInfo(path).fileName(), 3000);
+        } else {
+            QMessageBox::warning(this, "Error", "Failed to load file: " + QFileInfo(path).fileName());
+        }
+    }
+
+    restoreEmulatorFocus();
 }
 
 void MainWindow::onDiskDroppedOnEmulator(const QString& filename)
