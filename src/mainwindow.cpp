@@ -882,6 +882,7 @@ void MainWindow::createJoystickToolbarSection()
         QSettings settings(QStringLiteral("8bitrelics"), QStringLiteral("Fujisan"));
         settings.setValue(QStringLiteral("input/joystickEnabled"), checked);
         settings.sync(); // Force immediate write
+        updateCurrentProfile([checked](ConfigurationProfile& p) { p.joystickEnabled = checked; });
 
         qDebug() << "=== JOYSTICK CHECKBOX TOGGLED ===";
         qDebug() << "New value:" << checked;
@@ -906,6 +907,7 @@ void MainWindow::createJoystickToolbarSection()
     connect(m_kbdJoy0Check, &QCheckBox::toggled, this, [this](bool checked) {
         QSettings settings(QStringLiteral("8bitrelics"), QStringLiteral("Fujisan"));
         settings.setValue(QStringLiteral("input/kbdJoy0Enabled"), checked);
+        updateCurrentProfile([checked](ConfigurationProfile& p) { p.kbdJoy0Enabled = checked; });
         syncEmulatorJoystickFromQSettings();
         qDebug() << "Keyboard Joy0 changed to:" << checked;
 
@@ -918,6 +920,7 @@ void MainWindow::createJoystickToolbarSection()
     connect(m_kbdJoy1Check, &QCheckBox::toggled, this, [this](bool checked) {
         QSettings settings(QStringLiteral("8bitrelics"), QStringLiteral("Fujisan"));
         settings.setValue(QStringLiteral("input/kbdJoy1Enabled"), checked);
+        updateCurrentProfile([checked](ConfigurationProfile& p) { p.kbdJoy1Enabled = checked; });
         syncEmulatorJoystickFromQSettings();
         qDebug() << "Keyboard Joy1 changed to:" << checked;
 
@@ -930,6 +933,7 @@ void MainWindow::createJoystickToolbarSection()
     connect(m_joystickSwapWidget, &JoystickSwapWidget::toggled, this, [this](bool swapped) {
         QSettings settings(QStringLiteral("8bitrelics"), QStringLiteral("Fujisan"));
         settings.setValue(QStringLiteral("input/swapJoysticks"), swapped);
+        updateCurrentProfile([swapped](ConfigurationProfile& p) { p.swapJoysticks = swapped; });
         syncEmulatorJoystickFromQSettings();
         qDebug() << "Joystick swap changed to:" << swapped;
 
@@ -994,10 +998,20 @@ void MainWindow::createAudioToolbarSection()
 
     mainLayout->addWidget(volumeWidget);
 
+    // Dragging the knob emits many values; write the profile once it settles.
+    QTimer* volumeProfileTimer = new QTimer(this);
+    volumeProfileTimer->setSingleShot(true);
+    volumeProfileTimer->setInterval(500);
+    connect(volumeProfileTimer, &QTimer::timeout, this, [this]() {
+        const int volume = m_volumeKnob->value();
+        updateCurrentProfile([volume](ConfigurationProfile& p) { p.audioVolume = volume; });
+    });
+
     // Connect signals for immediate updates
-    connect(m_volumeKnob, &VolumeKnob::valueChanged, this, [this, volumePercentLabel](int value) {
+    connect(m_volumeKnob, &VolumeKnob::valueChanged, this, [this, volumePercentLabel, volumeProfileTimer](int value) {
         QSettings settings;
         settings.setValue("audio/volume", value);
+        volumeProfileTimer->start();
         if (m_emulator) {
             m_emulator->setVolume(value / 100.0);
         }
@@ -1382,6 +1396,7 @@ void MainWindow::toggleBasic(bool enabled)
     // Save to QSettings so it persists
     QSettings settings("8bitrelics", "Fujisan");
     settings.setValue("machine/basicEnabled", enabled);
+    updateCurrentProfile([enabled](ConfigurationProfile& p) { p.basicEnabled = enabled; });
 
     // Delay restart to allow toggle switch animation to complete (150ms animation + 50ms buffer)
     QTimer::singleShot(200, this, [this]() {
@@ -1472,6 +1487,7 @@ void MainWindow::onMachineTypeChanged(int index)
     // Save to settings so it persists across restarts
     QSettings settings("8bitrelics", "Fujisan");
     settings.setValue("machine/type", machineType);
+    updateCurrentProfile([&](ConfigurationProfile& p) { p.machineType = machineType; });
 
     statusBar()->showMessage(message, 3000);
     restartEmulator();
@@ -1624,6 +1640,7 @@ void MainWindow::onVideoSystemToggled(bool isPAL)
     // Save to QSettings so it persists
     QSettings settings("8bitrelics", "Fujisan");
     settings.setValue("machine/videoSystem", videoSystem);
+    updateCurrentProfile([&](ConfigurationProfile& p) { p.videoSystem = videoSystem; });
 
     // Delay restart to allow toggle switch animation to complete (150ms animation + 50ms buffer)
     QTimer::singleShot(200, this, [this]() {
@@ -4043,6 +4060,23 @@ void MainWindow::onProfileChanged(const QString& profileName)
             m_profileCombo->blockSignals(false);
         }
     }
+}
+
+void MainWindow::updateCurrentProfile(const std::function<void(ConfigurationProfile&)>& change)
+{
+    if (!m_profileManager) return;
+
+    const QString name = m_profileManager->getCurrentProfileName();
+    if (name.isEmpty() || !m_profileManager->profileExists(name)) return;
+
+    ConfigurationProfile profile = ProfileStorage::loadProfileFromFile(name);
+    if (!profile.isValid()) {
+        qWarning() << "Cannot update current profile, failed to load:" << name;
+        return;
+    }
+
+    change(profile);
+    m_profileManager->saveProfile(name, profile);
 }
 
 void MainWindow::applyProfileToEmulator(const ConfigurationProfile& profile, bool fullRestart)

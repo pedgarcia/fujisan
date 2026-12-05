@@ -28,6 +28,7 @@
 #include <QPixmap>
 #include <QEvent>
 #include <QShowEvent>
+#include <functional>
 #include "atariemulator.h"
 #include "emulatorwidget.h"
 #include "toggleswitch.h"
@@ -177,6 +178,9 @@ private:
     /// matched this profile, to avoid tearing down libatari800 twice (double FujiNet boot).
     /// NetSIO toggles still force a full restart when old/new differ.
     void applyProfileToEmulator(const ConfigurationProfile& profile, bool fullRestart = true);
+    /// Write a toolbar-level change into the current profile. The profile is re-applied at
+    /// startup, so anything stored only in QSettings would be overwritten on the next launch.
+    void updateCurrentProfile(const std::function<void(ConfigurationProfile&)>& change);
 
     // Status bar update methods
     void updateSpeedStatus();
