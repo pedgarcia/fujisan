@@ -16,9 +16,6 @@ Another important objective is to always use **libatari800** so there is never i
 
 I guess, the big difference is that Fujisan is a UI-based emulator that is available for Windows, Mac, and Linux. Overtime, with some features that will help software development, so if you see something wrong or have a request, use Github issue tracker.
 
-*IMPORTANT*: Windows support - The fact that Atari800 doesn't support Fujinet on Windows makes impossible to bundle Fujinet support for this version. I will be releasing the Windows versions again, but the tests are limited. If you see something wrong, please report it in the Issue tracker.
-
-
 ![Fujisan Screenshot](images/screenshot1.png)
 
 ## Features
